@@ -2,21 +2,40 @@
 
 Join a dTelecom room from a Python process, receive remote audio as PCM16, and publish audio or room data. Supply a participant grant from your backend. Its response includes the signaling URL, token and ranked fallback URLs. [Room connections](https://docs.dtelecom.org/rooms/connect/)
 
+Install on Python 3.11 or later.
+
+```sh
+python -m pip install dtelecom-rtc
+```
+
 ```python
+import asyncio
+from contextlib import aclosing, closing
+
 from dtelecom_rtc import AudioSource, Room
 
 async def echo(grant, finished):
-    source = AudioSource(sample_rate=16000)
-    async with Room() as room:
-        @room.on("track_subscribed")
-        async def receive(track, publication, participant):
-            async for frame in track.stream(sample_rate=16000):
-                await source.capture_frame(frame)
+    with closing(AudioSource(sample_rate=16000)) as source:
+        async with asyncio.TaskGroup() as writers, Room() as room:
+            forwarding = {}
 
-        await room.connect(grant.ws_url, grant.token, fallback_urls=grant.fallback_urls)
-        await room.publish_audio("echo", source)
-        await finished.wait()
-    source.close()
+            async def forward(track):
+                async with aclosing(track.stream(sample_rate=16000)) as frames:
+                    async for frame in frames:
+                        await source.capture_frame(frame)
+
+            @room.on("track_subscribed")
+            def subscribed(track, publication, participant):
+                forwarding[track] = writers.create_task(forward(track))
+
+            @room.on("track_unsubscribed")
+            def unsubscribed(track, publication, participant):
+                if task := forwarding.pop(track, None):
+                    task.cancel()
+
+            await room.connect(grant.ws_url, grant.token, fallback_urls=grant.fallback_urls)
+            await room.publish_audio("echo", source)
+            await finished.wait()
 ```
 
 Use a distinct identity for each participant. Set `auto_subscribe=False` to choose remote tracks explicitly with `set_subscribed`. Register event handlers before joining to include publications already present in the room. A `data_received` handler receives payload bytes, the sender when known, the delivery kind and topic. `publish_data` accepts a string or bytes, optional topic and destination participant SIDs, and reliable or lossy delivery.

@@ -4,6 +4,7 @@ import asyncio
 import json
 import ssl
 import time
+from collections import deque
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from aiortc import (
@@ -21,6 +22,7 @@ from google.protobuf.message import DecodeError
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
+from ._turn import close_peer
 from .data import decode_data_packet
 
 Request = message_type("SignalRequest")
@@ -81,7 +83,7 @@ def signal_url(url: str, token: str, auto_subscribe: bool) -> str:
     query.update(
         protocol=8,
         sdk="python",
-        version="0.1.0",
+        version="0.1.1",
         auto_subscribe=int(auto_subscribe),
         access_token=token,
     )
@@ -135,8 +137,12 @@ class Session:
         self.reader = None
         self.pinger = None
         self.closed = False
+        self._close_task = None
         self.ready = asyncio.Event()
         self.publisher_ready = asyncio.Event()
+        self.subscriber_connected = asyncio.Event()
+        self._early_subscriber_signals = deque()
+        self._subscriber_negotiation = None
         self.ended = asyncio.Event()
         self.failure = None
         self.answer = asyncio.Event()
@@ -198,6 +204,8 @@ class Session:
                     return
                 if peer is self.peers[0] and peer.connectionState == "connected":
                     self.publisher_ready.set()
+                if peer is self.peers[1] and peer.connectionState == "connected":
+                    self.subscriber_connected.set()
                 if peer is self.primary and peer.connectionState == "connected":
                     self.ready.set()
                 if peer.connectionState == "failed":
@@ -244,16 +252,67 @@ class Session:
         for candidate in pending:
             await self.peers[target].addIceCandidate(candidate)
 
+    async def _answer_subscriber(self, offer):
+        self.identities = stream_ids(offer.sdp)
+        await self.sub.setRemoteDescription(offer)
+        await self.receive_candidates(1)
+        await self.sub.setLocalDescription(await self.sub.createAnswer())
+        desc = self.sub.localDescription
+        await self.send(answer={"sdp": desc.sdp, "type": desc.type})
+
+    async def _finish_early_negotiation(self):
+        try:
+            async with asyncio.timeout(self.timeout):
+                await self.subscriber_connected.wait()
+            while self._early_subscriber_signals:
+                signal = self._early_subscriber_signals.popleft()
+                if isinstance(signal, RTCSessionDescription):
+                    await self._answer_subscriber(signal)
+                else:
+                    await self.sub.addIceCandidate(signal)
+        except Exception as exc:
+            self.fail(
+                TransportError(f"Subscriber negotiation failed ({type(exc).__name__})")
+            )
+        finally:
+            self._subscriber_negotiation = None
+
+    def _candidate_for_initial_subscriber(self, candidate):
+        # ICE for the first SDP still has to reach the transport to complete
+        # the handshake. Candidates for new media and end-of-candidates stay
+        # in wire order with the offers they follow.
+        if candidate is None or self.subscriber_connected.is_set():
+            return False
+        mids = [
+            line[6:]
+            for line in self.sub.remoteDescription.sdp.splitlines()
+            if line.startswith("a=mid:")
+        ]
+        if candidate.sdpMid is not None:
+            return candidate.sdpMid in mids
+        index = candidate.sdpMLineIndex
+        return index is not None and 0 <= index < len(mids)
+
     async def handle(self, response):
         kind = response.WhichOneof("message")
         if kind == "offer":
-            sd = response.offer
-            self.identities = stream_ids(sd.sdp)
-            await self.sub.setRemoteDescription(RTCSessionDescription(sd.sdp, sd.type))
-            await self.receive_candidates(1)
-            await self.sub.setLocalDescription(await self.sub.createAnswer())
-            desc = self.sub.localDescription
-            await self.send(answer={"sdp": desc.sdp, "type": desc.type})
+            offer = RTCSessionDescription(response.offer.sdp, response.offer.type)
+            # An SFU can add an existing microphone immediately after its data-only
+            # offer. aiortc 1.17 skips starting the new receiver if the shared
+            # DTLS transport is still handshaking. Let signaling deliver ICE
+            # while the new offer waits for that transport.
+            if self._subscriber_negotiation is not None or (
+                self.sub.localDescription is not None
+                and self.sub.sctp is not None
+                and not self.subscriber_connected.is_set()
+            ):
+                self._early_subscriber_signals.append(offer)
+                if self._subscriber_negotiation is None:
+                    self._subscriber_negotiation = asyncio.create_task(
+                        self._finish_early_negotiation()
+                    )
+            else:
+                await self._answer_subscriber(offer)
         elif kind == "answer":
             sd = response.answer
             await self.pub.setRemoteDescription(RTCSessionDescription(sd.sdp, sd.type))
@@ -269,7 +328,13 @@ class Session:
                 )
                 candidate.sdpMid = ice.get("sdpMid")
                 candidate.sdpMLineIndex = ice.get("sdpMLineIndex")
-            if self.peers[signal.target].remoteDescription is None:
+            if (
+                signal.target == 1
+                and self._subscriber_negotiation is not None
+                and not self._candidate_for_initial_subscriber(candidate)
+            ):
+                self._early_subscriber_signals.append(candidate)
+            elif self.peers[signal.target].remoteDescription is None:
                 self.pending_ice[signal.target].append(candidate)
             else:
                 await self.peers[signal.target].addIceCandidate(candidate)
@@ -384,8 +449,13 @@ class Session:
         channel.send(packet)
 
     async def close(self, *, leave=False):
-        if self.closed:
-            return
+        # Recovery and explicit disconnect can overlap. Either caller can wait
+        # for the same cleanup even if the other caller has been cancelled.
+        if self._close_task is None:
+            self._close_task = asyncio.create_task(self._close(leave=leave))
+        await asyncio.shield(self._close_task)
+
+    async def _close(self, *, leave):
         if leave and self.ws:
             try:
                 await self.send(leave={"reason": 1})
@@ -393,10 +463,14 @@ class Session:
                 pass
         self.closed = True
         self.ended.set()
-        tasks = [task for task in (self.reader, self.pinger) if task]
+        tasks = [
+            task
+            for task in (self.reader, self.pinger, self._subscriber_negotiation)
+            if task
+        ]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         if self.ws:
             await self.ws.close()
-        await asyncio.gather(*(pc.close() for pc in self.peers))
+        await asyncio.gather(*(close_peer(pc) for pc in self.peers))

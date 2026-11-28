@@ -3,18 +3,44 @@ import itertools
 import json
 import os
 from array import array
+from contextlib import AsyncExitStack, aclosing
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from dtelecom_server import CloudClient
-from playwright.async_api import async_playwright
-
 from dtelecom_rtc import AudioSource, Room
 from dtelecom_rtc.transport import Session, TransportError, ws_origin
+from dtelecom_server import CloudClient
+
+
+def install_audio_echo(room, writers, source, evidence):
+    forwarding = {}
+
+    async def forward(track):
+        async with aclosing(track.stream(sample_rate=16000)) as frames:
+            async for frame in frames:
+                samples = array("h", frame.data)
+                if samples and max(samples) > 300:
+                    crossings = sum(a <= 0 < b for a, b in itertools.pairwise(samples))
+                    if abs(crossings * 16000 / len(samples) - 640) < 95:
+                        evidence["python_tone_frames"] += 1
+                evidence["browser_frames"] += 1
+                await source.capture_frame(frame)
+
+    @room.on("track_subscribed")
+    def subscribed(track, publication, participant):
+        if participant.identity == "browser":
+            forwarding[track] = writers.create_task(forward(track))
+
+    @room.on("track_unsubscribed")
+    def unsubscribed(track, publication, participant):
+        if task := forwarding.pop(track, None):
+            task.cancel()
 
 
 async def main(recovery=False):
+    from playwright.async_api import async_playwright
+
     room_name = "python-rtc-" + uuid4().hex
     async with CloudClient() as cloud:
         python_grant, browser_grant = await asyncio.gather(
@@ -46,8 +72,6 @@ async def main(recovery=False):
             raise TransportError("Endpoint offline on this test client")
         await original_open(session, url, token, auto_subscribe, force_tls)
 
-    patcher = patch.object(Session, "open", local_network)
-    patcher.start()
     ready = asyncio.Event()
     room.on("reconnected", ready.set)
     source = AudioSource(16000)
@@ -57,19 +81,6 @@ async def main(recovery=False):
         "python_data": 0,
         "ranks": len(g["fallback_urls"]),
     }
-
-    @room.on("track_subscribed")
-    async def track(track, pub, participant):
-        if participant.identity != "browser":
-            return
-        async for frame in track.stream(sample_rate=16000):
-            samples = array("h", frame.data)
-            if samples and max(samples) > 300:
-                crossings = sum(a <= 0 < bb for a, bb in itertools.pairwise(samples))
-                if abs(crossings * 16000 / len(samples) - 640) < 95:
-                    evidence["python_tone_frames"] += 1
-            evidence["browser_frames"] += 1
-            await source.capture_frame(frame)
 
     @room.on("data_received")
     async def echo(raw, peer, kind, topic):
@@ -81,11 +92,18 @@ async def main(recovery=False):
     def disconnected(reason):
         print("room disconnected", reason, flush=True)
 
-    async with async_playwright() as pw:
+    async with AsyncExitStack() as stack:
+        stack.enter_context(patch.object(Session, "open", local_network))
+        stack.callback(source.close)
+        writers = await stack.enter_async_context(asyncio.TaskGroup())
+        install_audio_echo(room, writers, source, evidence)
+        pw = await stack.enter_async_context(async_playwright())
         browser = await pw.chromium.launch(
             executable_path=os.getenv("CHROME_EXECUTABLE") or None,
             args=["--autoplay-policy=no-user-gesture-required"],
         )
+        stack.push_async_callback(browser.close)
+        stack.push_async_callback(room.disconnect)
         page = await browser.new_page()
         bundle = Path(os.environ["DTELECOM_BROWSER_MODULE"]).resolve()
         await page.route(
@@ -183,13 +201,7 @@ async def main(recovery=False):
             if output:
                 Path(output).write_text(json.dumps(evidence, indent=2) + "\n")
         finally:
-            try:
-                await page.evaluate("window.closeProbe?.()")
-            finally:
-                await room.disconnect()
-                source.close()
-                await browser.close()
-                patcher.stop()
+            await page.evaluate("window.closeProbe?.()")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,46 @@
+name: SDK checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  wheels:
+    name: Installed wheels (${{ matrix.platform }}, Python ${{ matrix.python }})
+    strategy:
+      matrix:
+        include:
+          - platform: ubuntu-latest
+            python: '3.11'
+          - platform: macos-latest
+            python: '3.12'
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build and check distributions
+        run: |
+          python -m pip install build twine pytest pytest-asyncio
+          python -m build cloud --outdir dist
+          python -m build rtc --outdir dist
+          python -m twine check --strict dist/*
+      - name: Test Cloud and webhooks
+        run: |
+          cloud=(dist/dtelecom_server_sdk-*.whl)
+          python -m pip install "${cloud[0]}[webhooks]" fastapi
+          python -m pip check
+          python -I -c 'import importlib.util; assert importlib.util.find_spec("dtelecom_rtc") is None'
+          python -I -m pytest --import-mode=importlib -q cloud/tests
+      - name: Test room participant
+        run: |
+          python -m pip install dist/dtelecom_rtc-*.whl
+          python -m pip check
+          python -I -m pytest --import-mode=importlib -q rtc/tests
