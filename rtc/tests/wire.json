@@ -1,0 +1,30 @@
+{
+  "request_offer": {
+    "type": "SignalRequest",
+    "hex": "0a0e0a056f666665721205763d300d0a"
+  },
+  "request_trickle": {
+    "type": "SignalRequest",
+    "hex": "1a140a107b2263616e646964617465223a22227d1001"
+  },
+  "join": {
+    "type": "SignalResponse",
+    "hex": "0a280a1312076578616d706c655a0864656d6f2d6b6579120f0a0750415f746573741204706565723001"
+  },
+  "refresh": {
+    "type": "SignalResponse",
+    "hex": "82010766697874757265"
+  },
+  "data": {
+    "type": "DataPacket",
+    "hex": "0801121f0a0750415f74657374120568656c6c6f1a0750415f64657374220464656d6f"
+  },
+  "webhook": {
+    "type": "WebhookEvent",
+    "hex": "0a127061727469636970616e745f6a6f696e6564121312076578616d706c655a0864656d6f2d6b65791a0f0a0750415f74657374120470656572"
+  },
+  "admin": {
+    "type": "UpdateParticipantRequest",
+    "hex": "0a076578616d706c651204706565721a0776697369626c65"
+  }
+}

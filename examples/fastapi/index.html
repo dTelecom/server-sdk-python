@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dTelecom audio room</title>
+<main>
+  <h1>dTelecom audio room</h1>
+  <button id="join">Join</button>
+  <button id="leave" disabled>Leave</button>
+  <p id="status" role="status">Ready to join.</p>
+  <div id="audio"></div>
+</main>
+<script src="/client.js"></script>
+<script>
+const join = document.querySelector("#join");
+const leave = document.querySelector("#leave");
+const status = document.querySelector("#status");
+const audio = document.querySelector("#audio");
+let room;
+
+join.onclick = async () => {
+  join.disabled = true;
+  status.textContent = "Connecting…";
+  try {
+    const res = await fetch("/token", {method: "POST"});
+    if (!res.ok) throw new Error("Grant request failed (" + res.status + ")");
+    const grant = await res.json();
+    room = new LivekitClient.Room();
+    room.on(LivekitClient.RoomEvent.TrackSubscribed, track => {
+      if (track.kind === "audio") audio.append(track.attach());
+    });
+    room.on(LivekitClient.RoomEvent.TrackUnsubscribed, track => {
+      for (const element of track.detach()) element.remove();
+    });
+    room.on(LivekitClient.RoomEvent.Disconnected, () => {
+      join.disabled = false;
+      leave.disabled = true;
+      audio.replaceChildren();
+      status.textContent = "Disconnected.";
+    });
+    await room.connect(grant.wsUrl, grant.token, {fallbackUrls: grant.fallbackUrls});
+    await room.startAudio();
+    await room.localParticipant.setMicrophoneEnabled(true);
+    leave.disabled = false;
+    status.textContent = "Connected.";
+  } catch (error) {
+    await room?.disconnect();
+    status.textContent = error.message;
+    join.disabled = false;
+  }
+};
+leave.onclick = () => room.disconnect();
+</script>
+</html>

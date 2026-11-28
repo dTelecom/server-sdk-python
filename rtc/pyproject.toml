@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dtelecom-rtc"
+version = "0.1.0"
+description = "Server-side asyncio audio and data participant for dTelecom rooms"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+readme = "README.md"
+dependencies = ["dtelecom-server-sdk==0.1.0", "aiortc>=1.17,<1.18", "av>=14,<20", "websockets>=14,<17", "pyee>=13,<17"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dtelecom_rtc"]

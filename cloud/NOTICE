@@ -1,0 +1,9 @@
+dTelecom Cloud SDK for Python
+The HTTP, room administration and webhook behavior was adapted from the dTelecom
+JavaScript server SDK version 4.4.0, revision 0350bb9ac5b1fcca97f32f7ce7bd70f00dd28449.
+https://github.com/dTelecom/server-sdk-js
+Licensed under the Apache License, Version 2.0.
+
+The streaming speech clients implement the wire behavior of dTelecom agents-js
+0.12.0 (e652f6fb88931200507a7886be06d21bd4131676), Apache License 2.0.
+https://github.com/dTelecom/agents-js/tree/v0.12.0/src/providers

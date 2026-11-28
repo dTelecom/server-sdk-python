@@ -1,0 +1,1 @@
+This package implements the signaling, room and data behavior of dTelecom/server-sdk-node v0.4.0 under the Apache License 2.0. Its asyncio implementation uses aiortc and the dTelecom protocol schema from the companion Python server package.

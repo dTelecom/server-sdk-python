@@ -1,0 +1,1 @@
+wire.pb was generated from dTelecom/protocol v1.0.23 (570872bd5bbd503945abd535250fee922e75c655), derived from LiveKit Protocol under Apache License 2.0. The generated wire descriptors retain the original file, package and message names. The Python loader and build script are dTelecom adaptations. See LICENSE and https://github.com/dTelecom/protocol/tree/v1.0.23.
