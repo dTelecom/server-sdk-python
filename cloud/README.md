@@ -2,6 +2,8 @@
 
 Use Python 3.11 or later to issue room grants, administer participants, verify incoming webhooks, and use dTelecom speech and AI services. Set `DTELECOM_API_KEY`, `DTELECOM_API_SECRET`, and `DTELECOM_CLOUD_URL` in your backend environment.
 
+Install with `python -m pip install dtelecom-server-sdk`. To join the same room from two browser tabs, follow the [FastAPI browser example](https://github.com/dTelecom/server-sdk-python/tree/v0.1.1/examples/fastapi). The [Python guide](https://docs.dtelecom.org/guides/python/) also covers backend audio participants and voice agents.
+
 ```python
 from dtelecom_server import CloudClient
 

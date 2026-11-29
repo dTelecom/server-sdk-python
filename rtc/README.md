@@ -2,6 +2,8 @@
 
 Join a dTelecom room from a Python process, receive remote audio as PCM16, and publish audio or room data. Supply a participant grant from your backend. Its response includes the signaling URL, token and ranked fallback URLs. [Room connections](https://docs.dtelecom.org/rooms/connect/)
 
+The [FastAPI browser example](https://github.com/dTelecom/server-sdk-python/tree/v0.1.1/examples/fastapi) provides the browser participant and a Cloud grant issuer. Give the Python process its own grant for the same room. [Python RTC guide](https://docs.dtelecom.org/guides/python/#join-from-a-python-participant)
+
 Install on Python 3.11 or later.
 
 ```sh

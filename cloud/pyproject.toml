@@ -27,5 +27,6 @@ asyncio_default_fixture_loop_scope = "function"
 
 [project.urls]
 Homepage = "https://dtelecom.org/"
-Documentation = "https://docs.dtelecom.org/"
+Documentation = "https://docs.dtelecom.org/guides/python/"
+Example = "https://github.com/dTelecom/server-sdk-python/tree/v0.1.1/examples/fastapi"
 Source = "https://github.com/dTelecom/server-sdk-python"

@@ -13,7 +13,8 @@ readme = "README.md"
 dependencies = ["dtelecom-server-sdk==0.1.0", "aiortc>=1.17,<1.18", "aioice==0.15.1", "av>=14,<20", "websockets>=14,<17", "pyee>=13,<17"]
 
 [project.urls]
-Documentation = "https://github.com/dTelecom/server-sdk-python/tree/main/rtc#readme"
+Documentation = "https://docs.dtelecom.org/guides/python/#join-from-a-python-participant"
+Example = "https://github.com/dTelecom/server-sdk-python/tree/v0.1.1/examples/fastapi"
 Source = "https://github.com/dTelecom/server-sdk-python"
 Issues = "https://github.com/dTelecom/server-sdk-python/issues"
 
