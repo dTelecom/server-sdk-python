@@ -83,7 +83,7 @@ def signal_url(url: str, token: str, auto_subscribe: bool) -> str:
     query.update(
         protocol=8,
         sdk="python",
-        version="0.1.1",
+        version="0.1.2",
         auto_subscribe=int(auto_subscribe),
         access_token=token,
     )
