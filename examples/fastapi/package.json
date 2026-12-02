@@ -2,6 +2,6 @@
   "name": "dtelecom-python-fastapi-example",
   "private": true,
   "dependencies": {
-    "@dtelecom/livekit-client": "1.13.0"
+    "@dtelecom/livekit-client": "1.13.2"
   }
 }

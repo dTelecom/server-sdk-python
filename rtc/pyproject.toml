@@ -14,7 +14,7 @@ dependencies = ["dtelecom-server-sdk>=0.1.0,<=0.1.2", "aiortc>=1.17,<1.18", "aio
 
 [project.urls]
 Documentation = "https://docs.dtelecom.org/guides/python/#join-from-a-python-participant"
-Example = "https://github.com/dTelecom/server-sdk-python/tree/v0.1.1/examples/fastapi"
+Example = "https://github.com/dTelecom/server-sdk-python/tree/main/examples/fastapi"
 Source = "https://github.com/dTelecom/server-sdk-python"
 Issues = "https://github.com/dTelecom/server-sdk-python/issues"
 

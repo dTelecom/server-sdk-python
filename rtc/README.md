@@ -2,7 +2,7 @@
 
 Join a dTelecom room from a Python process, receive remote audio as PCM16, and publish audio or room data. Supply a participant grant from your backend. Its response includes the signaling URL, token and ranked fallback URLs. [Room connections](https://docs.dtelecom.org/rooms/connect/)
 
-The [FastAPI browser example](https://github.com/dTelecom/server-sdk-python/tree/v0.1.1/examples/fastapi) provides the browser participant and a Cloud grant issuer. Give the Python process its own grant for the same room. [Python RTC guide](https://docs.dtelecom.org/guides/python/#join-from-a-python-participant)
+The [FastAPI browser example](https://github.com/dTelecom/server-sdk-python/tree/main/examples/fastapi) provides the browser participant and a Cloud grant issuer. Give the Python process its own grant for the same room. [Python RTC guide](https://docs.dtelecom.org/guides/python/#join-from-a-python-participant)
 
 Install on Python 3.11 or later.
 
@@ -46,6 +46,6 @@ The SDK tries the issuer's ranked endpoints with the same grant after a transpor
 
 Configure SDK log levels using Python's standard `logging.getLogger("dtelecom_rtc").setLevel(...)`. Use `AudioFrame.duration`, `samples_per_channel`, and the `resample`, `downsample` and `upsample` helpers for standalone PCM. `create_text_message`, `encode_data_packet` and `decode_data_packet` expose the fork's room-data format. The protocol message models and enums are exported from `dtelecom_rtc.models`.
 
-For a live interoperability check, install Playwright and use the ESM bundle of `@dtelecom/livekit-client@1.13.0`. Set `DTELECOM_API_KEY`, `DTELECOM_API_SECRET`, `DTELECOM_CLOUD_URL` and `DTELECOM_BROWSER_MODULE`, then run `python tests/integration/browser_call.py`. The script creates a disposable room and uses synthetic audio. Add `--recovery` to test a grant with three ranked nodes and reconnect the Python publisher. `CHROME_EXECUTABLE` selects a local browser when needed.
+For a live interoperability check, install Playwright and use the ESM bundle of `@dtelecom/livekit-client@1.13.2`. Set `DTELECOM_API_KEY`, `DTELECOM_API_SECRET`, `DTELECOM_CLOUD_URL` and `DTELECOM_BROWSER_MODULE`, then run `python tests/integration/browser_call.py`. The script creates a disposable room and uses synthetic audio. Add `--recovery` to test a grant with three ranked nodes and reconnect the Python publisher. `CHROME_EXECUTABLE` selects a local browser when needed.
 
 On transport loss, `room.state` becomes `"reconnecting"` and the room emits `reconnecting` before releasing remote tracks and participants. A service can keep per-speaker state through that teardown, then reconcile the identities present at `reconnected`. A terminal `disconnected` ends the session.
