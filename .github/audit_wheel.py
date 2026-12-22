@@ -51,7 +51,9 @@ def audit(wheel, module, extras, output):
         requirement = f"{wheel}[{','.join(extras)}]" if extras else str(wheel)
         subprocess.run([*pip, "install", requirement], check=True)
         subprocess.run([*pip, "check"], check=True)
-        subprocess.run([python, "-I", "-c", f"import {module}"], check=True)
+        # Exercise the installed wheel and its actual protocol dependency in isolation.
+        check = Path(__file__).resolve().parent / "protocol" / "check.py"
+        subprocess.run([python, "-I", check, module], check=True)
 
         # The consumer has no pip, test runner or scanner. Capture every installed
         # component, including the candidate, independently of the tools environment.
