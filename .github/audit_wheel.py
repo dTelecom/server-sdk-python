@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -60,26 +61,39 @@ def audit(wheel, module, extras, output):
         pins = Path(f"{output}.txt")
         with pins.open("w") as stream:
             subprocess.run([*pip, "list", "--format=freeze"], stdout=stream, check=True)
-        if not pins.read_text().strip():
-            raise SystemExit("Empty dependency inventory")
+        name, version = wheel.name.split("-")[:2]
+        if f"{name.replace('_', '-')}=={version}" not in pins.read_text().splitlines():
+            raise SystemExit("Installed inventory is missing the candidate wheel")
         # OSV can query versions before they are available from the PyPI index.
         report = Path(f"{output}.cdx.json")
+        report.unlink(missing_ok=True)  # Never reuse a previous report on scanner failure.
         result = subprocess.run([
             sys.executable, "-m", "pip_audit", "--strict", "-s", "osv",
             "--disable-pip", "--no-deps", "-r", str(pins),
             "-f", "cyclonedx-json", "-o", str(report),
         ])
-        if result.returncode:
-            return result.returncode
-        verify_inventory(report, pins)
-        return 0
+        inventory = verify_inventory(report, pins, result.returncode)
+        findings = inventory.get("vulnerabilities", [])
+        message = f"{output.name} — runtime findings {len(findings)}"
+        print(message)
+        if summary := os.getenv("GITHUB_STEP_SUMMARY"):
+            with open(summary, "a") as stream:
+                print(message, file=stream)
+        return result.returncode
 
 
-def verify_inventory(report, pins):
+def verify_inventory(report, pins, status):
     inventory = json.loads(report.read_text())
-    resolved = {f"{c['name']}=={c['version']}" for c in inventory["components"]}
-    if resolved != set(pins.read_text().splitlines()):
-        raise SystemExit("CycloneDX inventory differs from the installed packages")
+    components = inventory["components"]
+    resolved = {f"{c['name']}=={c['version']}" for c in components}
+    if (inventory["bomFormat"] != "CycloneDX" or not components
+            or len(resolved) != len(components)
+            or resolved != set(pins.read_text().splitlines())):
+        raise SystemExit("Invalid CycloneDX inventory or mismatch with installed packages")
+    findings = inventory.get("vulnerabilities", [])
+    if not isinstance(findings, list) or status != int(bool(findings)):
+        raise SystemExit("pip-audit status and CycloneDX findings disagree")
+    return inventory
 
 
 def main():
@@ -94,6 +108,9 @@ def main():
     project = metadata["project"]
     module, = metadata["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"]
     extras = sorted(project.get("optional-dependencies", {}))
+    required = {"dtelecom-server-sdk": {"webhooks"}, "dtelecom-rtc": set()}[project["name"]]
+    if not required.issubset(extras):
+        raise SystemExit("Required optional audit profile is missing")
 
     with tempfile.TemporaryDirectory() as downloaded:
         dist = args.dist
