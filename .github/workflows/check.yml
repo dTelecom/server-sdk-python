@@ -28,7 +28,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Build and check distributions
         run: |
-          python -m pip install build twine pytest pytest-asyncio
+          python -m pip install -r .github/requirements-ci.txt
           python -m build cloud --outdir dist
           python -m build rtc --outdir dist
           python -m twine check --strict dist/*
