@@ -38,7 +38,7 @@ jobs:
           PYTHON
       - name: Build and test the distribution
         run: |
-          python -m pip install build twine pytest pytest-asyncio
+          python -m pip install -r .github/requirements-ci.txt
           python -m build "$PACKAGE" --outdir dist
           python -m twine check --strict dist/*
           python -m pip install dist/*.whl fastapi solders
